@@ -36,17 +36,17 @@ def cached_modules():
 
 
 def test_load_round_trip(tmp_path):
-    types = lcm_loader.load(copy_world_msgs(tmp_path) / "WorldObservations.lcm")
+    WorldObservations = lcm_loader.load(copy_world_msgs(tmp_path) / "WorldObservations.lcm")
     import world_msgs
 
-    observations = types.WorldObservations()
+    observations = WorldObservations()
     body = world_msgs.BodyState()
     body.pose = [1.0, 2.0, 3.0, 0.0, 0.0, 0.0, 1.0]
     observations.body_states = [body]
     observations.body_states_length = 1
-    decoded = types.WorldObservations.decode(observations.encode())
+    decoded = WorldObservations.decode(observations.encode())
     assert decoded.body_states[0].pose == (1.0, 2.0, 3.0, 0.0, 0.0, 0.0, 1.0)
-    assert types.WorldObservations.__module__ == "world_msgs.WorldObservations"
+    assert WorldObservations.__module__ == "world_msgs.WorldObservations"
     # package.Type is the class, as lcm-gen's __init__.py makes it, even after importing the submodule.
     import world_msgs.BodyState
 
@@ -57,7 +57,7 @@ def test_load_round_trip(tmp_path):
 def test_load_ignores_a_broken_unrelated_file(tmp_path):
     directory = copy_world_msgs(tmp_path)
     (directory / "Broken.lcm").write_text("package world_msgs; struct Broken { int32_t }")
-    assert lcm_loader.load(directory / "JointState.lcm").JointState().get_hash()
+    assert lcm_loader.load(directory / "JointState.lcm")().get_hash()
 
 
 def test_parse_errors_name_the_file_and_line(tmp_path):
@@ -78,7 +78,7 @@ def test_missing_dependency_is_an_import_error(tmp_path):
 
 def test_cache_hit_does_not_parse(tmp_path):
     directory = copy_world_msgs(tmp_path)
-    load = f"import lcm_loader; print(lcm_loader.load({str(directory / 'WorldAction.lcm')!r}).WorldAction().get_hash())"
+    load = f"import lcm_loader; print(lcm_loader.load({str(directory / 'WorldAction.lcm')!r})().get_hash())"
     first = run_python(load)
     written = cached_modules()
     assert len(written) == 3  # WorldAction, JointCommand, CborKeyValueCommand
@@ -93,7 +93,7 @@ def test_cache_hit_does_not_parse(tmp_path):
 
 def test_editing_the_file_regenerates(tmp_path):
     directory = copy_world_msgs(tmp_path)
-    load = f"import lcm_loader; t = lcm_loader.load({str(directory / 'JointState.lcm')!r}).JointState; print(t.__slots__)"
+    load = f"import lcm_loader; t = lcm_loader.load({str(directory / 'JointState.lcm')!r}); print(t.__slots__)"
     assert "effort" in run_python(load)
     before = cached_modules()
     lcm_file = directory / "JointState.lcm"
@@ -104,7 +104,7 @@ def test_editing_the_file_regenerates(tmp_path):
 
 def test_editing_a_dependency_regenerates_its_users(tmp_path):
     directory = copy_world_msgs(tmp_path)
-    load = f"import lcm_loader; print(lcm_loader.load({str(directory / 'WorldObservations.lcm')!r}).WorldObservations._get_packed_fingerprint().hex())"
+    load = f"import lcm_loader; print(lcm_loader.load({str(directory / 'WorldObservations.lcm')!r})._get_packed_fingerprint().hex())"
     before_fingerprint, before = run_python(load), cached_modules()
     body = directory / "BodyState.lcm"
     body.write_text(body.read_text().replace("int64_t entity_id;", "int64_t entity_id;\n    int32_t flags;"))
@@ -116,7 +116,7 @@ def test_editing_a_dependency_regenerates_its_users(tmp_path):
 
 def test_concurrent_first_loads(tmp_path):
     directory = copy_world_msgs(tmp_path)
-    code = f"import lcm_loader; print(lcm_loader.load({str(directory / 'WorldObservations.lcm')!r}).WorldObservations._get_packed_fingerprint().hex())"
+    code = f"import lcm_loader; print(lcm_loader.load({str(directory / 'WorldObservations.lcm')!r})._get_packed_fingerprint().hex())"
     env = dict(os.environ, PYTHONPATH=str(ROOT))
     processes = [subprocess.Popen([sys.executable, "-c", code], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(12)]
     results = [p.communicate() for p in processes]
@@ -184,8 +184,8 @@ def test_dimos_style_has_typed_keyword_arguments(tmp_path):
 
 
 def test_tracebacks_show_generated_lines(tmp_path):
-    types = lcm_loader.load(copy_world_msgs(tmp_path) / "JointState.lcm")
-    state = types.JointState()
+    JointState = lcm_loader.load(copy_world_msgs(tmp_path) / "JointState.lcm")
+    state = JointState()
     state.position = "not a number"
     import traceback
 
@@ -197,7 +197,7 @@ def test_tracebacks_show_generated_lines(tmp_path):
 
 
 def test_hex_sizes_decode(tmp_path):
-    hex_type = lcm_loader.load(HERE / "lcm_extra" / "oddities" / "Hex.lcm").Hex
+    hex_type = lcm_loader.load(HERE / "lcm_extra" / "oddities" / "Hex.lcm")
     message = hex_type()
     message.pair, message.three, message.four = [1.5, 2.5], [1, 2, 3], [True, False, True, True]
     decoded = hex_type.decode(message.encode())
@@ -208,3 +208,42 @@ def test_a_package_cannot_be_served_twice(tmp_path):
     lcm_loader.register("first_world_msgs", copy_world_msgs(tmp_path))
     with pytest.raises(ValueError, match="already served"):
         lcm_loader.register("second_world_msgs", WORLD_MSGS)
+
+
+def test_a_file_with_several_types_needs_a_name():
+    with pytest.raises(ValueError, match="defines Sink, Part: pick one"):
+        lcm_loader.load(HERE / "lcm" / "kitchen" / "Sink.lcm")
+    part = lcm_loader.load(HERE / "lcm" / "kitchen" / "Sink.lcm", name="Part")
+    assert part.__name__ == "Part" and part.__module__ == "kitchen.Part"
+
+
+def test_one_line_load_and_dimos_aliases(tmp_path):
+    directory = copy_world_msgs(tmp_path)
+    JointState = lcm_loader.load(directory / "JointState.lcm", module="dimos_world_msgs", style="dimos")
+    data = JointState(entity_id=4, position=0.5).encode()
+    assert data == JointState(entity_id=4, position=0.5).lcm_encode()
+    assert JointState.decode(data).position == JointState.lcm_decode(data).position == 0.5
+
+
+@pytest.mark.parametrize("start_method", ["spawn", "forkserver"])
+def test_load_pickles_into_fresh_processes(tmp_path, start_method):
+    """A worker that never called load() still unpickles: the pickle says how to load the type."""
+    directory = copy_world_msgs(tmp_path)
+    (tmp_path / "main.py").write_text(textwrap.dedent(f"""
+        import multiprocessing, sys, lcm_loader
+
+        def check(m):
+            return (type(m).__module__, m.ts, m.body_states[0].entity_id, m.encode(), "world_msgs" in sys.modules)
+
+        if __name__ == "__main__":
+            WorldObservations = lcm_loader.load({str(directory / "WorldObservations.lcm")!r})
+            BodyState = lcm_loader.load({str(directory / "BodyState.lcm")!r})
+            body = BodyState()
+            body.entity_id = 9
+            message = WorldObservations()
+            message.body_states, message.body_states_length, message.ts = [body], 1, 42
+            with multiprocessing.get_context({start_method!r}).Pool(1) as pool:
+                assert pool.apply(check, (message,)) == check(message)
+            print("ok")
+        """))
+    run_python("import runpy; runpy.run_path('main.py', run_name='__main__')", cwd=tmp_path)

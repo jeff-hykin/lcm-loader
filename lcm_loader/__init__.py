@@ -4,7 +4,7 @@ from .emitter import LCM_GEN_VERSION, STYLES, emit
 from .loader import GENERATOR_VERSION, LcmPackageModule, default_cache_dir, load, register, unregister
 from .parser import LcmParseError, parse
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __all__ = [
     "GENERATOR_VERSION",
     "LCM_GEN_VERSION",

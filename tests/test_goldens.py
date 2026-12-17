@@ -9,6 +9,7 @@ import sys
 import pytest
 
 import lcm_loader
+import lcm_loader.emitter
 import sample
 
 HERE = Path(__file__).resolve().parent
@@ -44,6 +45,7 @@ def test_matches_dimos_generator_source(golden):
     expected = golden.read_text().replace(
         'struct.unpack(">Q", cls._get_packed_fingerprint())', 'struct.unpack(">Q", self._get_packed_fingerprint())'
     )
+    expected += lcm_loader.emitter.DIMOS_ALIASES
     # dimos serves each package next to the others (dimos.msgs.<package>), so cross-package imports are relative.
     assert lcm_loader.emit(lcm_type, "dimos", lambda package: f"msgs.{package}") == expected
 

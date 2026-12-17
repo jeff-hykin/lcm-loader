@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "lcm-loader"
-version = "0.1.0"
+version = "0.2.0"
 description = "Import LCM types straight from .lcm files: generated like lcm-gen --python, cached on disk, regenerated when a file changes."
 readme = "README.md"
 license = "MIT"

@@ -7,25 +7,29 @@ Pure Python, no dependencies, Python 3.10+.
 pip install lcm-loader
 ```
 
+```python
+import lcm_loader
+
+JointState = lcm_loader.load("./JointState.lcm")
+
+data = JointState().encode()
+state = JointState.decode(data)
+```
+
 The classes are the same ones `lcm-gen --python` (1.5) writes, so the wire bytes and
 fingerprints match, and they talk to C, C++, Rust and Python LCM peers.
 The generated code is cached on disk and regenerated when a `.lcm` file, or one it uses, changes.
 
-## One file
+## load
 
-```python
-import lcm_loader
+`load(path)` returns the class the file defines. If the file defines more than one type,
+it raises and lists them; pick one with `load(path, name="Part")`.
 
-types = lcm_loader.load("messages/world_msgs/JointState.lcm")
-state = types.JointState()
-state.position = 1.5
-data = state.encode()
-types.JointState.decode(data).position  # 1.5
-```
+Types it uses are loaded too, from the same directory, or for another package, from `../<package>/`.
+The class lives in the module `<package>.<Type>` (here `world_msgs.JointState`); `module="my.name"` changes that.
 
-Types it uses are found in the same directory, or for another package, in `../<package>/`.
-The classes live in the module `<package>.<Type>` (here `world_msgs.JointState`),
-so `import world_msgs` works afterwards and pickling works.
+Pickling works in any process, including `spawn` workers that never called `load`:
+a pickled message records which `.lcm` directory its type came from, and unpickling loads it from there (the file must still be at that path).
 
 ## A directory, as a package
 
@@ -40,7 +44,7 @@ lcm_loader.register(__name__, Path(__file__).parent)
 
 Then `from my_app.messages.world_msgs.JointState import JointState` imports the class,
 generated from `JointState.lcm`. Imports go through lcm-loader first, so an old generated
-`JointState.py` next to the `.lcm` is ignored. Any process that imports the package can unpickle its messages.
+`JointState.py` next to the `.lcm` is ignored.
 
 `register(module, directory)` also works from anywhere else, for a package name that doesn't exist yet.
 
@@ -48,7 +52,7 @@ generated from `JointState.lcm`. Imports go through lcm-loader first, so an old 
 
 - `style="dimos"` (for `load` and `register`) writes the classes the way dimos's generator does:
   keyword arguments in `__init__`, type annotations, `msg_name`, and `lcm_encode`/`lcm_decode`
-  in place of `encode`/`decode`. The wire format is the same.
+  (with `encode`/`decode` as aliases). The wire format is the same.
 - `cache_dir=...`, or the `LCM_LOADER_CACHE_DIR` environment variable, picks the cache directory.
   The default is `~/.cache/lcm-loader` (`~/Library/Caches/lcm-loader` on macOS). Deleting it is always safe.
 - `lcm_loader.parse(text)` and `lcm_loader.emit(type)` give the parsed types and the generated source.

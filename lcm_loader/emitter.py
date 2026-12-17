@@ -424,6 +424,7 @@ class _Emitter:
         self.line(2, "return tmphash")
         if self.dimos:
             self.w(_DIMOS_PACKED_FINGERPRINT)
+            self.w(DIMOS_ALIASES)
             return
         self.line(1, "_packed_fingerprint = None")
         self.w("\n")
@@ -477,4 +478,9 @@ _DIMOS_PACKED_FINGERPRINT = """\
     def get_hash(self):
         \"\"\"Get the LCM hash of the struct\"\"\"
         return struct.unpack(">Q", self._get_packed_fingerprint())[0]
+"""
+# Not in dimos's generator: lets every style use encode/decode.
+DIMOS_ALIASES = """
+    encode = lcm_encode
+    decode = lcm_decode
 """

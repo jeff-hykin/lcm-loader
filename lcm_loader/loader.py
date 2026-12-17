@@ -3,23 +3,25 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import copyreg
 import hashlib
 import importlib
 import importlib.abc
+import importlib.machinery
 import importlib.util
 import json
 import os
 from pathlib import Path
 import sys
 import threading
-from types import ModuleType, SimpleNamespace
+from types import ModuleType
 import uuid
 
 from . import emitter as _emit
 from .parser import LcmParseError, parse
 
 # Bump when the generated code or the cache layout changes, so old cache entries are never reused.
-GENERATOR_VERSION = "1"
+GENERATOR_VERSION = "2"
 
 
 def default_cache_dir() -> Path:
@@ -212,6 +214,39 @@ class _PackageLoader(importlib.abc.Loader):
         module.__path__ = []
 
 
+def _rebuild(module: str, directory: str, lcm_package: str, style: str, cache_dir: str, name: str):
+    """Unpickles an instance in any process: imports (or else registers) its package first, so spawned workers need no setup."""
+    if module not in _registry.by_module:
+        try:
+            importlib.import_module(module)  # a package whose __init__.py registers itself
+        except ModuleNotFoundError:
+            pass
+        if module not in _registry.by_module:
+            register(module, directory, package=lcm_package, style=style, cache_dir=cache_dir)
+    cls = getattr(importlib.import_module(f"{module}.{name}"), name)
+    return cls.__new__(cls)
+
+
+class _GeneratedLoader(importlib.machinery.SourceFileLoader):
+    """Imports a cached generated module, then makes its class pickle through _rebuild."""
+
+    def __init__(self, fullname: str, path: str, package: _Package, name: str) -> None:
+        super().__init__(fullname, path)
+        self.package, self.type_name = package, name
+
+    def exec_module(self, module: ModuleType) -> None:
+        super().exec_module(module)
+        cls = getattr(module, self.type_name)
+        p = self.package
+        where = (p.module, str(p.directory), p.lcm_package, p.style, str(p.cache_dir), self.type_name)
+        slots = getattr(cls, "__slots__", ())
+
+        def reduce(instance):
+            return _rebuild, where, (None, {slot: getattr(instance, slot) for slot in slots if hasattr(instance, slot)})
+
+        copyreg.pickle(cls, reduce)
+
+
 class _Finder(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname: str, path=None, target=None):
         package = _registry.by_module.get(fullname)
@@ -225,7 +260,7 @@ class _Finder(importlib.abc.MetaPathFinder):
         if generated is None:
             return None
         _registry.generated.add(fullname)
-        return importlib.util.spec_from_file_location(fullname, generated)
+        return importlib.util.spec_from_file_location(fullname, generated, loader=_GeneratedLoader(fullname, str(generated), package, name))
 
 
 _finder = _Finder()
@@ -264,27 +299,31 @@ def register(module: str, directory: str | os.PathLike, *, package: str | None =
         existing.__class__ = LcmPackageModule
 
 
-def load(path: str | os.PathLike, *, module: str | None = None, style: str = "lcm", cache_dir: str | os.PathLike | None = None) -> SimpleNamespace:
-    """The types one .lcm file defines, by name. Types it references resolve from its directory (and sibling package dirs).
+def load(path: str | os.PathLike, name: str | None = None, *, module: str | None = None, style: str = "lcm", cache_dir: str | os.PathLike | None = None) -> type:
+    """The class a .lcm file defines: Thing = load("thing.lcm"); Thing.decode(data); Thing().encode().
 
-    Its package is served as the Python package `module` (default: the LCM package's name, or the file's directory
-    name when it declares none), so the classes pickle by that path.
+    A file defining several types needs name= to pick one. Types it uses are loaded too, from its directory
+    (or <directory>/../<package> for another package). The class lives in the module <module>.<Type>, module
+    defaulting to the LCM package's name (else the directory's); its instances pickle into any process.
     """
     lcm_file = Path(path).resolve()
     cache = Path(cache_dir).expanduser() if cache_dir is not None else default_cache_dir()
     types = file_summary(cache, lcm_file)["types"]
     if not types:
         raise ValueError(f"{lcm_file} defines no types")
-    lcm_packages = {info["package"] for info in types.values()}
-    if len(lcm_packages) != 1:
-        raise ValueError(f"{lcm_file} declares more than one package")
-    (lcm_package,) = lcm_packages
+    if name is None:
+        if len(types) > 1:
+            raise ValueError(f"{lcm_file} defines {', '.join(types)}: pick one with load(path, name=...)")
+        (name,) = types
+    elif name not in types:
+        raise ValueError(f"{lcm_file} defines {', '.join(types)}, not {name}")
+    lcm_package = types[name]["package"]
     known = _registry.by_lcm_package.get(lcm_package)
     if known is not None and module is None and known.directory == lcm_file.parent:
         module = known.module
     module = module or lcm_package or lcm_file.parent.name
     register(module, lcm_file.parent, package=lcm_package, style=style, cache_dir=cache)
-    return SimpleNamespace(**{name: getattr(importlib.import_module(f"{module}.{name}"), name) for name in types})
+    return getattr(importlib.import_module(f"{module}.{name}"), name)
 
 
 def unregister(module: str) -> None:

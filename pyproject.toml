@@ -1,0 +1,31 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "lcm-loader"
+version = "0.1.0"
+description = "Import LCM types straight from .lcm files: generated like lcm-gen --python, cached on disk, regenerated when a file changes."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [{ name = "Jeff Hykin", email = "jeff.hykin@gmail.com" }]
+keywords = ["lcm", "lcm-gen", "robotics", "serialization", "import hook"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: POSIX",
+    "Operating System :: MacOS",
+]
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/jeff-hykin/lcm-loader"
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["lcm_loader"]
+
+[tool.hatch.build.targets.sdist]
+include = ["lcm_loader", "README.md", "LICENSE"]

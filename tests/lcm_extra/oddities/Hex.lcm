@@ -1,0 +1,9 @@
+package oddities;
+
+// lcm-gen writes hex sizes into struct formats verbatim ('>0x2d'), which struct rejects; these decode.
+struct Hex {
+    const int32_t TWO = 0x2;
+    double pair[TWO];
+    int8_t three[0x3];
+    boolean four[0x4];
+}

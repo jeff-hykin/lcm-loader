@@ -1,0 +1,5 @@
+package kitchen;
+
+enum Color {
+    RED = 1, GREEN, BLUE = 10;
+}

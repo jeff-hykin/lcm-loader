@@ -1,0 +1,51 @@
+/* The kitchen sink: every primitive,
+ * every array shape, constants and comments,
+ * in one file. */
+package kitchen;
+
+/**
+ * Every primitive once, then as fixed
+ * and variable arrays.
+ */
+struct Sink {
+    const int32_t SIDE = 3, DEPTH=2;
+    const double PI = 3.14159;
+    const int64_t BIG = -9000000000; // a big one
+    // a lone byte
+    byte b;
+    boolean flag;
+    int8_t i8;
+    int16_t i16;
+    int32_t i32;
+    int64_t i64;
+    float f;
+    double d;
+    string s;
+
+    int32_t n;
+    int16_t m;
+    byte bytes_fixed[4];
+    byte bytes_var[n];
+    boolean flags_fixed[3];
+    boolean flags_var[n];
+    int8_t i8_var[n];
+    int16_t i16_fixed[2], i16_var[m];
+    int32_t i32_var[n];
+    int64_t i64_fixed[SIDE];
+    float f_var[n];
+    double grid[SIDE][DEPTH];
+    double ragged[n][m];
+    int32_t cube[2][n][3];
+    string names[n];
+    string name_grid[2][m];
+    kitchen.Part parts[2];
+    Part part_rows[n][2];
+    Part one_part;
+    geometry_msgs.Point where;
+}
+
+// A part of the sink.
+struct Part {
+    string label;
+    int8_t weights[2];
+}

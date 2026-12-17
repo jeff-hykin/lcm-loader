@@ -1,0 +1,8 @@
+package kitchen;
+
+// Refers to itself.
+struct Tree {
+    int32_t child_count;
+    Tree children[child_count];
+    string name;
+}
